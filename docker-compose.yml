@@ -1,0 +1,57 @@
+version: "3"
+
+services:
+  db:
+    image: mariadb:11
+    command: --max-allowed-packet=64MB #--character_set_collations=utf8mb3=utf8mb3_general_ci,ucs2=ucs2_general_ci,utf8mb4=utf8mb4_general_ci,utf16=utf16_general_ci,utf32=utf32_general_ci --collation_server=utf8mb4_general_ci
+    volumes:
+      - data:/var/lib/mysql
+      - ./initdb.d:/docker-entrypoint-initdb.d:ro
+    environment:
+      - MARIADB_DATABASE=matomo
+      - MARIADB_USER=matomo
+      - MARIADB_PASSWORD=${DB_PASSWORD}
+      - MARIADB_ROOT_PASSWORD=${DB_PASSWORD}
+      - MARIADB_AUTO_UPGRADE=1
+
+  app:
+    image: matomo:5-fpm-alpine
+    depends_on:
+      - db
+    volumes:
+      - matomo:/var/www/html
+    environment:
+      - MATOMO_DATABASE_ADAPTER=mysql
+      - MATOMO_DATABASE_HOST=db
+      - MATOMO_DATABASE_DBNAME=matomo
+      - MATOMO_DATABASE_USERNAME=matomo
+      - MATOMO_DATABASE_PASSWORD=${DB_PASSWORD}
+      - MATOMO_DATABASE_TABLES_PREFIX=${DB_TABLES_PREFIX:-matomo_}
+      - PHP_MEMORY_LIMIT=2048M
+
+  cron:
+    build: cron
+    depends_on:
+      - app
+    volumes:
+      - matomo:/var/www/html
+    environment:
+      - PHP_MEMORY_LIMIT=2048M
+      - CRON_ARCHIVE=*/30 * * * *
+      - CRON_TASKS=*/5 * * * *
+    init: true
+
+  web:
+    image: nginx:alpine
+    depends_on:
+      - app
+    volumes:
+      - matomo:/var/www/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  data:
+  matomo:
+
